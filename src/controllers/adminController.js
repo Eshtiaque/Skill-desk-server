@@ -1,0 +1,103 @@
+const User = require('../models/User');
+const Workshop = require('../models/Workshop');
+const Booking = require('../models/Booking');
+
+const getAllUsers = async (req, res) => {
+  try {
+    const users = await User.find().sort({ createdAt: -1 });
+    return res.status(200).json({ success: true, data: users });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const updateUserRole = async (req, res) => {
+  try {
+    const { role } = req.body;
+    if (!['student', 'instructor', 'admin'].includes(role)) {
+      return res.status(400).json({ success: false, message: 'Invalid role' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { role },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    return res.status(200).json({ success: true, data: user });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const toggleBlockUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    user.isBlocked = !user.isBlocked;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `User ${user.isBlocked ? 'blocked' : 'unblocked'} successfully`,
+      data: user,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const getAllPayments = async (req, res) => {
+  try {
+    const bookings = await Booking.find()
+      .populate('workshop', 'title category')
+      .populate('student', 'name email')
+      .populate('instructor', 'name email')
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({ success: true, data: bookings });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const getAdminStats = async (req, res) => {
+  try {
+    const [totalUsers, totalWorkshops, totalBookings, paidBookings] = await Promise.all([
+      User.countDocuments(),
+      Workshop.countDocuments(),
+      Booking.countDocuments(),
+      Booking.find({ status: { $in: ['Paid', 'Approved', 'Completed'] } }).select('amount'),
+    ]);
+
+    const totalRevenue = paidBookings.reduce((sum, item) => sum + item.amount, 0);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        totalUsers,
+        totalWorkshops,
+        totalBookings,
+        totalPaidBookings: paidBookings.length,
+        totalRevenue,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = {
+  getAllUsers,
+  updateUserRole,
+  toggleBlockUser,
+  getAllPayments,
+  getAdminStats,
+};

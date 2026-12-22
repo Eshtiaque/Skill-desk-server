@@ -1,5 +1,9 @@
 const express = require('express');
 const cors = require('cors');
+const authRoutes = require('./routes/authRoutes');
+const workshopRoutes = require('./routes/workshopRoutes');
+const bookingRoutes = require('./routes/bookingRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 
@@ -19,6 +23,12 @@ app.get('/', (req, res) => {
     message: 'SkillDesk API is running!',
   });
 });
+
+// API Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/workshops', workshopRoutes);
+app.use('/api/bookings', bookingRoutes);
+app.use('/api/admin', adminRoutes);
 
 // 404 handler (not found)
 app.use((req, res) => {
