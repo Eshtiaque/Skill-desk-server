@@ -3,10 +3,10 @@
 SkillDesk Server is the REST API powering the SkillDesk workshop booking platform. It provides user synchronization, workshop discovery and management, student bookings, Stripe Checkout payments, and administrator tools.
 
 ## Live Links & Repositories
-
-- **Live Server URL:** `TBD_RENDER_URL`
-- **Live Client URL:** `TBD_VERCEL_URL`
-- **Client Repository:** `TBD_CLIENT_REPO_URL`
+- **Live Server URL:** https://skill-desk-server.vercel.app
+- **Live Client URL:** https://skilldesk.netlify.app
+- **Server Repository:** https://github.com/Eshtiaque/Skill-desk-server
+- **Client Repository:** https://github.com/Eshtiaque/-Skill-desk-client
 
 ## Tech Stack
 
