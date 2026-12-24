@@ -117,6 +117,8 @@ A key backend decision is to verify Stripe session details server-side before ap
 
 The API listens on `PORT` (default `5000`). `GET /` is a health check. `MONGO_URI` and `JWT_SECRET` are needed for normal server operation; `STRIPE_SECRET_KEY` is needed for paid Checkout sessions. `CLIENT_URL` configures CORS and Checkout return URLs (default `http://localhost:3000`).
 
+For Vercel, deploy this repository with the included `vercel.json` and configure the same environment variables in the Vercel project settings. The serverless handler reuses an existing Mongoose connection in warm instances. For Render or another persistent Node.js host, use `npm start`.
+
 ```dotenv
 MONGO_URI=<MONGODB_CONNECTION_URI>
 JWT_SECRET=<LONG_RANDOM_JWT_SECRET>

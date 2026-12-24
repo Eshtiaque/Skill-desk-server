@@ -5,6 +5,7 @@ const workshopRoutes = require('./routes/workshopRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const connectDB = require('./config/db');
 
 const app = express();
 
@@ -16,6 +17,18 @@ app.use(
   })
 );
 app.use(express.json());
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    return next();
+  } catch (error) {
+    console.error(`MongoDB Error: ${error.message}`);
+    return res.status(503).json({
+      success: false,
+      message: 'Database is unavailable',
+    });
+  }
+});
 
 // Health check route
 app.get('/', (req, res) => {
