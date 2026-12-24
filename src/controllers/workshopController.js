@@ -1,6 +1,35 @@
 const mongoose = require('mongoose');
 const Workshop = require('../models/Workshop');
 
+const isValidNumber = (value, minimum) =>
+  (typeof value === 'number' ||
+    (typeof value === 'string' && value.trim() !== '')) &&
+  Number.isFinite(Number(value)) &&
+  Number(value) >= minimum;
+
+const validateWorkshopFields = ({ title, description, category, date, price, totalSeats }) => {
+  if (typeof title !== 'string' || !title.trim()) {
+    return 'title is required';
+  }
+  if (typeof description !== 'string' || !description.trim()) {
+    return 'description is required';
+  }
+  if (typeof category !== 'string' || !category.trim()) {
+    return 'category is required';
+  }
+  if (date === undefined || date === null || date === '' || !Number.isFinite(new Date(date).getTime())) {
+    return 'A valid date is required';
+  }
+  if (!isValidNumber(price, 0)) {
+    return 'price must be a number greater than or equal to 0';
+  }
+  if (!isValidNumber(totalSeats, 1)) {
+    return 'totalSeats must be a number greater than or equal to 1';
+  }
+
+  return null;
+};
+
 const getWorkshops = async (req, res) => {
   try {
     const {
@@ -93,19 +122,19 @@ const getMyWorkshops = async (req, res) => {
 
 const createWorkshop = async (req, res) => {
   try {
-    const { title, description, category, thumbnail, price, date, totalSeats } = req.body;
-
-    if (!title || !description || !category || price === undefined || !date || !totalSeats) {
+    const { title, description, category, thumbnail, price, date, totalSeats } = req.body || {};
+    const validationError = validateWorkshopFields({
+      title,
+      description,
+      category,
+      date,
+      price,
+      totalSeats,
+    });
+    if (validationError) {
       return res.status(400).json({
         success: false,
-        message: 'All required fields must be provided',
-      });
-    }
-
-    if (Number(price) < 0 || Number(totalSeats) < 1) {
-      return res.status(400).json({
-        success: false,
-        message: 'Price must be 0 or more and totalSeats must be at least 1',
+        message: validationError,
       });
     }
 
@@ -138,11 +167,37 @@ const updateWorkshop = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Workshop not found' });
     }
 
-    const isOwner = workshop.instructor.toString() === req.user._id.toString();
+    const loggedInUserId = req.user._id || req.user.id;
+    const isOwner =
+      loggedInUserId &&
+      String(workshop.instructor) === String(loggedInUserId);
     if (!isOwner && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Forbidden: You can only update your own workshops',
+      });
+    }
+
+    const fields = req.body || {};
+    const nextFields = {
+      title: fields.title === undefined ? workshop.title : fields.title,
+      description: fields.description === undefined ? workshop.description : fields.description,
+      category: fields.category === undefined ? workshop.category : fields.category,
+      date: fields.date === undefined ? workshop.date : fields.date,
+      price: fields.price === undefined ? workshop.price : fields.price,
+      totalSeats: fields.totalSeats === undefined ? workshop.totalSeats : fields.totalSeats,
+    };
+    const validationError = validateWorkshopFields(nextFields);
+    if (validationError) {
+      return res.status(400).json({ success: false, message: validationError });
+    }
+
+    const nextAvailableSeats =
+      fields.availableSeats === undefined ? workshop.availableSeats : fields.availableSeats;
+    if (!isValidNumber(nextAvailableSeats, 0)) {
+      return res.status(400).json({
+        success: false,
+        message: 'availableSeats must be a number greater than or equal to 0',
       });
     }
 
@@ -157,22 +212,18 @@ const updateWorkshop = async (req, res) => {
       'availableSeats',
     ];
     allowedFields.forEach((field) => {
-      if (req.body[field] !== undefined) {
-        workshop[field] = req.body[field];
+      if (fields[field] !== undefined) {
+        workshop[field] = fields[field];
       }
     });
 
-    if (
-      Number(workshop.price) < 0 ||
-      Number(workshop.totalSeats) < 1 ||
-      Number(workshop.availableSeats) < 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid price or seat count',
-      });
-    }
-
+    workshop.title = nextFields.title.trim();
+    workshop.description = nextFields.description.trim();
+    workshop.category = nextFields.category.trim();
+    workshop.date = new Date(nextFields.date);
+    workshop.price = Number(nextFields.price);
+    workshop.totalSeats = Number(nextFields.totalSeats);
+    workshop.availableSeats = Number(nextAvailableSeats);
     await workshop.save();
     return res.status(200).json({ success: true, data: workshop });
   } catch (error) {
@@ -191,7 +242,10 @@ const deleteWorkshop = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Workshop not found' });
     }
 
-    const isOwner = workshop.instructor.toString() === req.user._id.toString();
+    const loggedInUserId = req.user._id || req.user.id;
+    const isOwner =
+      loggedInUserId &&
+      String(workshop.instructor) === String(loggedInUserId);
     if (!isOwner && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Workshop = require('../models/Workshop');
 const Booking = require('../models/Booking');
@@ -13,9 +14,16 @@ const getAllUsers = async (req, res) => {
 
 const updateUserRole = async (req, res) => {
   try {
-    const { role } = req.body;
+    const { role } = req.body || {};
     if (!['student', 'instructor', 'admin'].includes(role)) {
-      return res.status(400).json({ success: false, message: 'Invalid role' });
+      return res.status(400).json({
+        success: false,
+        message: 'role must be one of: student, instructor, admin',
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
     }
 
     const user = await User.findByIdAndUpdate(

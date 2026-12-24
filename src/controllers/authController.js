@@ -11,16 +11,22 @@ const generateToken = (user) => {
 
 const syncUser = async (req, res) => {
   try {
-    const { name, email, photoURL } = req.body;
+    const { name, email, photoURL } = req.body || {};
 
-    if (!email || !name) {
+    if (
+      typeof name !== 'string' ||
+      !name.trim() ||
+      typeof email !== 'string' ||
+      !email.trim()
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Name and email are required',
+        message: 'A non-empty name and email are required',
       });
     }
 
-    let user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.trim().toLowerCase();
+    let user = await User.findOne({ email: normalizedEmail });
 
     if (user && user.isBlocked) {
       return res.status(403).json({
@@ -32,7 +38,7 @@ const syncUser = async (req, res) => {
     if (!user) {
       user = await User.create({
         name: name.trim(),
-        email: email.toLowerCase(),
+        email: normalizedEmail,
         photoURL: photoURL || '',
         role: 'student',
       });

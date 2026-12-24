@@ -65,7 +65,12 @@ const getMyBookings = async (req, res) => {
 
 const getInstructorBookings = async (req, res) => {
   try {
-    const filter = req.user.role === 'admin' ? {} : { instructor: req.user._id };
+    let filter = {};
+    if (req.user.role !== 'admin') {
+      const ownedWorkshops = await Workshop.find({ instructor: req.user._id || req.user.id }).select('_id');
+      filter = { workshop: { $in: ownedWorkshops.map((workshop) => workshop._id) } };
+    }
+
     const bookings = await Booking.find(filter)
       .populate('workshop', 'title date price')
       .populate('student', 'name email')
@@ -79,19 +84,36 @@ const getInstructorBookings = async (req, res) => {
 
 const updateBookingStatus = async (req, res) => {
   try {
-    const { status } = req.body;
-    const allowedStatuses = ['Pending', 'Paid', 'Approved', 'Completed', 'Cancelled'];
+    const { status } = req.body || {};
+    const allowedStatuses = ['pending', 'paid', 'approved', 'completed', 'cancelled'];
 
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({ success: false, message: 'Invalid status value' });
+    if (typeof status !== 'string' || !allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'status must be one of: pending, paid, approved, completed, cancelled',
+      });
     }
 
-    const booking = await Booking.findById(req.params.id);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID' });
+    }
+
+    const booking = await Booking.findById(req.params.id).populate(
+      'workshop',
+      'instructor'
+    );
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    const isInstructorOwner = booking.instructor.toString() === req.user._id.toString();
+    if (!booking.workshop) {
+      return res.status(404).json({ success: false, message: 'Workshop not found' });
+    }
+
+    const loggedInUserId = req.user._id || req.user.id;
+    const isInstructorOwner =
+      loggedInUserId &&
+      String(booking.workshop.instructor) === String(loggedInUserId);
     if (!isInstructorOwner && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
@@ -99,7 +121,7 @@ const updateBookingStatus = async (req, res) => {
       });
     }
 
-    booking.status = status;
+    booking.status = `${status[0].toUpperCase()}${status.slice(1)}`;
     await booking.save();
 
     return res.status(200).json({ success: true, data: booking });
@@ -110,12 +132,21 @@ const updateBookingStatus = async (req, res) => {
 
 const deleteBooking = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID' });
+    }
+
     const booking = await Booking.findById(req.params.id);
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    const isStudentOwner = booking.student.toString() === req.user._id.toString();
+    const loggedInUserId = req.user._id || req.user.id;
+    const bookingOwnerId = booking.student || booking.user;
+    const isStudentOwner =
+      loggedInUserId &&
+      bookingOwnerId &&
+      String(bookingOwnerId) === String(loggedInUserId);
     if (!isStudentOwner && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
