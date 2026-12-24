@@ -9,23 +9,42 @@ const generateToken = (user) => {
   );
 };
 
+const getNonEmptyName = (...values) =>
+  values.find((value) => typeof value === 'string' && value.trim())?.trim();
+
+const getFirebaseTokenName = (body) => {
+  const firebaseToken = body.firebaseToken || body.idToken || body.firebaseIdToken;
+  if (typeof firebaseToken !== 'string') {
+    return null;
+  }
+
+  // The token supplies display-name data only; it is not used to authenticate the request.
+  const claims = jwt.decode(firebaseToken);
+  if (!claims || typeof claims !== 'object') {
+    return null;
+  }
+
+  return getNonEmptyName(claims.name, claims.displayName, claims.fullName);
+};
+
 const syncUser = async (req, res) => {
   try {
-    const { name, email, photoURL } = req.body || {};
+    const body = req.body || {};
+    const { email, photoURL } = body;
 
-    if (
-      typeof name !== 'string' ||
-      !name.trim() ||
-      typeof email !== 'string' ||
-      !email.trim()
-    ) {
+    if (typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'A non-empty name and email are required',
+        message: 'A non-empty email is required',
       });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const providedName =
+      getNonEmptyName(body.name, body.displayName, body.fullName) ||
+      getFirebaseTokenName(body);
+    const emailPrefix = normalizedEmail.split('@')[0].trim();
+    const resolvedName = providedName || emailPrefix || 'SkillDesk User';
     let user = await User.findOne({ email: normalizedEmail });
 
     if (user && user.isBlocked) {
@@ -37,14 +56,28 @@ const syncUser = async (req, res) => {
 
     if (!user) {
       user = await User.create({
-        name: name.trim(),
+        name: resolvedName,
         email: normalizedEmail,
         photoURL: photoURL || '',
         role: 'student',
       });
-    } else if (photoURL && user.photoURL !== photoURL) {
-      user.photoURL = photoURL;
-      await user.save();
+    } else {
+      let shouldSave = false;
+      const currentName = typeof user.name === 'string' ? user.name.trim() : '';
+
+      if ((!currentName || currentName === 'SkillDesk User') && resolvedName !== currentName) {
+        user.name = resolvedName;
+        shouldSave = true;
+      }
+
+      if (photoURL && user.photoURL !== photoURL) {
+        user.photoURL = photoURL;
+        shouldSave = true;
+      }
+
+      if (shouldSave) {
+        await user.save();
+      }
     }
 
     const token = generateToken(user);
