@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Booking = require('../models/Booking');
 const Workshop = require('../models/Workshop');
+const { sumPaidBookingAmounts } = require('../utils/bookingTotals');
 
 const createBooking = async (req, res) => {
   try {
@@ -57,7 +58,11 @@ const getMyBookings = async (req, res) => {
       .populate('instructor', 'name email')
       .sort({ createdAt: -1 });
 
-    return res.status(200).json({ success: true, data: bookings });
+    return res.status(200).json({
+      success: true,
+      data: bookings,
+      totalSpend: sumPaidBookingAmounts(bookings),
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -76,7 +81,11 @@ const getInstructorBookings = async (req, res) => {
       .populate('student', 'name email')
       .sort({ createdAt: -1 });
 
-    return res.status(200).json({ success: true, data: bookings });
+    return res.status(200).json({
+      success: true,
+      data: bookings,
+      totalEarnings: sumPaidBookingAmounts(bookings),
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

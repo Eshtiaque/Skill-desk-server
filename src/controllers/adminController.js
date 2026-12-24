@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const Workshop = require('../models/Workshop');
 const Booking = require('../models/Booking');
+const { sumPaidBookingAmounts } = require('../utils/bookingTotals');
 
 const getAllUsers = async (req, res) => {
   try {
@@ -82,10 +83,12 @@ const getAdminStats = async (req, res) => {
       User.countDocuments(),
       Workshop.countDocuments(),
       Booking.countDocuments(),
-      Booking.find({ status: { $in: ['Paid', 'Approved', 'Completed'] } }).select('amount'),
+      Booking.find({ status: /^(paid|approved|completed)$/i })
+        .select('amount workshop status')
+        .populate('workshop', 'price'),
     ]);
 
-    const totalRevenue = paidBookings.reduce((sum, item) => sum + item.amount, 0);
+    const totalRevenue = sumPaidBookingAmounts(paidBookings);
 
     return res.status(200).json({
       success: true,
